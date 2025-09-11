@@ -6,9 +6,10 @@
 //
 
 import SwiftUI
+import Foundation
 
 struct ChatView: View {
-    @StateObject private var mlService = MLService()
+    @StateObject private var mlService = EnhancedMLService()
     @StateObject private var calendarService = CalendarService()
     @State private var messages: [ChatMessage] = []
     @State private var messageText = ""
@@ -31,7 +32,17 @@ struct ChatView: View {
                             
                             if isProcessing {
                                 HStack {
-                                    TypingIndicatorView()
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        HStack {
+                                            TypingIndicatorView()
+                                            Text(getProcessingStageText())
+                                                .font(.caption)
+                                                .foregroundColor(.secondary)
+                                        }
+                                        
+                                        // Show stage progress
+                                        ProcessingStageView(currentStage: mlService.processingStage)
+                                    }
                                     Spacer()
                                 }
                                 .padding(.leading)
@@ -105,9 +116,14 @@ struct ChatView: View {
     // MARK: - Methods
     
     private func initializeChat() async {
+        print("🚀 Initializing chat...")
+        print("📅 Current calendar access: \(calendarService.hasAccess)")
+        
         // Check calendar permission
         if !calendarService.hasAccess {
+            print("📅 Requesting calendar access...")
             let granted = await calendarService.requestAccess()
+            print("📅 Access granted: \(granted)")
             if !granted {
                 showingPermissionAlert = true
                 return
@@ -202,20 +218,31 @@ struct ChatView: View {
     }
     
     private func handleResponse(_ response: ChatResponse) async {
-        guard let action = response.actionRequired else { return }
+        print("🎯 AI Response - Intent: \(response.intent)")
+        print("🎯 AI Response - Action Required: \(response.actionRequired?.description ?? "none")")
+        print("🎯 AI Response - Confidence: \(response.confidence)")
+        
+        guard let action = response.actionRequired else { 
+            print("🎯 No action required, just showing response")
+            return 
+        }
         
         switch action {
         case .createEvent(let eventDetails):
+            print("🎯 Handling event creation...")
             await handleEventCreation(eventDetails, from: response)
             
         case .findAvailableTime(let request):
+            print("🎯 Handling available time search...")
             await handleAvailableTimeSearch(request)
             
         case .requestMoreInfo(_):
+            print("🎯 Requesting more info from user")
             // Already handled by the response content
             break
             
         default:
+            print("🎯 Other action: \(action)")
             break
         }
     }
@@ -317,6 +344,14 @@ struct ChatView: View {
             endDate = startDate.addingTimeInterval(3600) // Default 1 hour
         }
         
+        print("🤖 Creating event with details:")
+        print("   Title: \(title)")
+        print("   Start: \(startDate)")
+        print("   End: \(endDate)")
+        print("   Notes: \(eventDetails.notes ?? "none")")
+        print("   Location: \(eventDetails.location ?? "none")")
+        print("   All Day: \(eventDetails.isAllDay ?? false)")
+        
         let result = await calendarService.createEvent(
             title: title,
             startDate: startDate,
@@ -387,6 +422,107 @@ struct ChatView: View {
         } else {
             return "the specified time"
         }
+    }
+    
+    private func getProcessingStageText() -> String {
+        switch mlService.processingStage {
+        case .intentClassification:
+            return "Understanding your request..."
+        case .structuredExtraction:
+            return "Extracting details..."
+        case .actionExecution:
+            return "Processing action..."
+        }
+    }
+}
+
+// MARK: - Processing Stage View
+
+struct ProcessingStageView: View {
+    let currentStage: ResponseStage
+    
+    var body: some View {
+        HStack(spacing: 8) {
+            StageIndicator(
+                stage: .intentClassification,
+                currentStage: currentStage,
+                title: "Intent",
+                icon: "brain.head.profile"
+            )
+            
+            StageConnector()
+            
+            StageIndicator(
+                stage: .structuredExtraction,
+                currentStage: currentStage,
+                title: "Extract",
+                icon: "doc.text.magnifyingglass"
+            )
+            
+            StageConnector()
+            
+            StageIndicator(
+                stage: .actionExecution,
+                currentStage: currentStage,
+                title: "Action",
+                icon: "checkmark.circle"
+            )
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(Color.gray.opacity(0.1))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+struct StageIndicator: View {
+    let stage: ResponseStage
+    let currentStage: ResponseStage
+    let title: String
+    let icon: String
+    
+    private var isActive: Bool {
+        switch (stage, currentStage) {
+        case (.intentClassification, .intentClassification),
+             (.structuredExtraction, .structuredExtraction),
+             (.actionExecution, .actionExecution):
+            return true
+        default:
+            return false
+        }
+    }
+    
+    private var isCompleted: Bool {
+        switch (stage, currentStage) {
+        case (.intentClassification, .structuredExtraction),
+             (.intentClassification, .actionExecution),
+             (.structuredExtraction, .actionExecution):
+            return true
+        default:
+            return false
+        }
+    }
+    
+    var body: some View {
+        VStack(spacing: 2) {
+            Image(systemName: icon)
+                .font(.caption2)
+                .foregroundColor(isCompleted ? .green : (isActive ? .blue : .gray))
+                .scaleEffect(isActive ? 1.2 : 1.0)
+                .animation(.easeInOut(duration: 0.3), value: isActive)
+            
+            Text(title)
+                .font(.caption2)
+                .foregroundColor(isCompleted ? .green : (isActive ? .blue : .gray))
+        }
+    }
+}
+
+struct StageConnector: View {
+    var body: some View {
+        Rectangle()
+            .fill(Color.gray.opacity(0.3))
+            .frame(width: 20, height: 1)
     }
 }
 

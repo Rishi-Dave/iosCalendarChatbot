@@ -30,6 +30,8 @@ class CalendarService: ObservableObject {
     private func checkCurrentAuthorizationStatus() {
         let status = EKEventStore.authorizationStatus(for: .event)
         hasAccess = (status == .fullAccess || status == .writeOnly)
+        print("📅 Calendar authorization status: \(status)")
+        print("📅 Has access: \(hasAccess)")
     }
     
     /// Request calendar access permission
@@ -117,8 +119,16 @@ class CalendarService: ObservableObject {
         calendar: EKCalendar? = nil
     ) async -> Result<CalendarEvent, EventCreationError> {
         
+        // Double-check permissions
         guard hasAccess else {
+            print("❌ Calendar access not granted")
             return .failure(.noPermission)
+        }
+        
+        // Verify we have a valid default calendar
+        guard let defaultCalendar = calendar ?? eventStore.defaultCalendarForNewEvents else {
+            print("❌ No default calendar available")
+            return .failure(.saveFailed("No default calendar available"))
         }
         
         isLoading = true
@@ -131,12 +141,14 @@ class CalendarService: ObservableObject {
         event.notes = notes
         event.location = location
         event.isAllDay = isAllDay
+        event.calendar = defaultCalendar
         
-        // Use default calendar if none specified
-        event.calendar = calendar ?? eventStore.defaultCalendarForNewEvents
+        print("📅 Creating event: \(title) from \(startDate) to \(endDate)")
+        print("📅 Using calendar: \(defaultCalendar.title)")
         
         do {
             try eventStore.save(event, span: .thisEvent)
+            print("✅ Event saved successfully to calendar")
             
             await MainActor.run {
                 isLoading = false
@@ -146,6 +158,7 @@ class CalendarService: ObservableObject {
             return .success(calendarEvent)
             
         } catch {
+            print("❌ Failed to save event: \(error.localizedDescription)")
             await MainActor.run {
                 isLoading = false
                 errorMessage = "Failed to create event: \(error.localizedDescription)"

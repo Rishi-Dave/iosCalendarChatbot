@@ -36,16 +36,31 @@ struct ChatResponse {
     }
 }
 
-// MARK: - ActionRequired (New)
+// MARK: - ActionRequired
 enum ActionRequired {
     case createEvent(EventDetails)
     case findAvailableTime(TimeRequest)
     case requestMoreInfo([MissingInfo])
     case modifyEvent(String, EventDetails)
     case deleteEvent(String)
+    
+    var description: String {
+        switch self {
+        case .createEvent(_):
+            return "createEvent"
+        case .findAvailableTime(_):
+            return "findAvailableTime"
+        case .requestMoreInfo(let info):
+            return "requestMoreInfo(\(info))"
+        case .modifyEvent(let id, _):
+            return "modifyEvent(\(id))"
+        case .deleteEvent(let id):
+            return "deleteEvent(\(id))"
+        }
+    }
 }
 
-// MARK: - MissingInfo (New)
+// MARK: - MissingInfo
 enum MissingInfo {
     case title
     case date
@@ -54,6 +69,60 @@ enum MissingInfo {
     case eventReference
     case location
     case attendees
+}
+
+// MARK: - EventDetails
+struct EventDetails: Hashable, Codable {
+    var title: String?
+    var date: Date?
+    var startTime: Date?
+    var endTime: Date?
+    var duration: TimeInterval?
+    var location: String?
+    var notes: String?
+    var isAllDay: Bool?
+    
+    var isComplete: Bool {
+        return title != nil && (date != nil || startTime != nil)
+    }
+}
+
+// MARK: - TimeRequest
+struct TimeRequest: Hashable, Codable {
+    var duration: TimeInterval
+    var preferredDate: Date?
+    var startTime: Date?
+    var endTime: Date?
+    var excludeWeekends: Bool
+    var workingHoursOnly: Bool = true
+    
+    init(duration: TimeInterval, preferredDate: Date? = nil, startTime: Date? = nil, endTime: Date? = nil, excludeWeekends: Bool = true, workingHoursOnly: Bool = true) {
+        self.duration = duration
+        self.preferredDate = preferredDate
+        self.startTime = startTime
+        self.endTime = endTime
+        self.excludeWeekends = excludeWeekends
+        self.workingHoursOnly = workingHoursOnly
+    }
+}
+
+// MARK: - DateRange
+struct DateRange: Hashable, Codable {
+    var startDate: Date
+    var endDate: Date
+    
+    static func today() -> DateRange {
+        let start = Calendar.current.startOfDay(for: Date())
+        let end = Calendar.current.date(byAdding: .day, value: 1, to: start)!
+        return DateRange(startDate: start, endDate: end)
+    }
+    
+    static func thisWeek() -> DateRange {
+        let calendar = Calendar.current
+        let today = Date()
+        let weekInterval = calendar.dateInterval(of: .weekOfYear, for: today)!
+        return DateRange(startDate: weekInterval.start, endDate: weekInterval.end)
+    }
 }
 
 // MARK: - ConversationTurn (New)
